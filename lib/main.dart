@@ -466,7 +466,7 @@ divisions: 99,
 activeColor: const Color(0xFFFFD700),
 onChanged: (v) => setState(() => lotSize = v),
 ),
-Text("Günlük Maksimum Zarar Limiti: $${maxDailyLoss.toInt()}"),
+Text("Günlük Maksimum Zarar Limiti: USD ${maxDailyLoss.toInt()}"),
 Slider(
 value: maxDailyLoss,
 min: 10,
