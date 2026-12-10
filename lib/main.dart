@@ -8,11 +8,14 @@ void main() => runApp(const GoldAIBotApp());
 
 class GoldAIBotApp extends StatelessWidget {
   const GoldAIBotApp({super.key});
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark().copyWith(scaffoldBackgroundColor: const Color(0xFF0A0A0A)),
+      theme: ThemeData.dark().copyWith(
+        scaffoldBackgroundColor: const Color(0xFF0A0A0A),
+      ),
       home: const MainScreen(),
     );
   }
@@ -21,6 +24,7 @@ class GoldAIBotApp extends StatelessWidget {
 class MoneyBg extends StatefulWidget {
   final Widget child;
   const MoneyBg({super.key, required this.child});
+
   @override
   State<MoneyBg> createState() => MoneyBgState();
 }
@@ -41,7 +45,10 @@ class MoneyBgState extends State<MoneyBg> with SingleTickerProviderStateMixin {
         rnd.nextBool() ? '🪙' : '💵'
       ]);
     }
-    ctrl = AnimationController(vsync: this, duration: const Duration(seconds: 10))
+    ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 10),
+    )
       ..addListener(() => setState(() {
             for (var e in pts) {
               e[1] = (e[1] as double) + (e[2] as double);
@@ -63,21 +70,29 @@ class MoneyBgState extends State<MoneyBg> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final s = MediaQuery.of(context).size;
-    return Stack(children: [
-      Container(color: const Color(0xFF080808)),
-      ...pts.map((e) => Positioned(
-          left: (e[0] as double) * s.width,
-          top: (e[1] as double) * s.height,
-          child: Opacity(
-              opacity: 0.22,
-              child: Text(e[3].toString(), style: const TextStyle(fontSize: 22))))),
-      widget.child,
-    ]);
+    return Stack(
+      children: [
+        Container(color: const Color(0xFF080808)),
+        ...pts.map((e) => Positioned(
+              left: (e[0] as double) * s.width,
+              top: (e[1] as double) * s.height,
+              child: Opacity(
+                opacity: 0.22,
+                child: Text(
+                  e[3].toString(),
+                  style: const TextStyle(fontSize: 22),
+                ),
+              ),
+            )),
+        widget.child,
+      ],
+    );
   }
 }
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
+
   @override
   State<MainScreen> createState() => MainScreenState();
 }
@@ -137,12 +152,12 @@ class MainScreenState extends State<MainScreen> {
     for (var list in pairs.values) {
       for (var item in list) {
         try {
-          final res = await http.get(Uri.parse(
-              'https://yahoo.com{item['y']}'));
+          final symbol = item['y'];
+          final url = 'https://yahoo.com';
+          final res = await http.get(Uri.parse(url));
           if (res.statusCode == 200) {
-            final p = (jsonDecode(res.body)['chart']['result'][0]['meta']
-                    ['regularMarketPrice'] as num)
-                .toDouble();
+            final data = jsonDecode(res.body);
+            final p = (data['chart']['result'][0]['meta']['regularMarketPrice'] as num).toDouble();
             setState(() => item['p'] = p);
             for (var tr in trades) {
               if (tr['name'] == item['name']) {
@@ -176,9 +191,10 @@ class MainScreenState extends State<MainScreen> {
           try {
             final prompt =
                 'Forex uzmanı olarak ${item['name']} (fiyat: ${item['p']}) için teknik ve haber analizi yap. Sadece JSON ver: {"karar":"AL" veya "SAT" veya "BEKLE","neden":"4 kelimelik özet"}';
+            final url =
+                'https://googleapis.com';
             final res = await http.post(
-              Uri.parse(
-                  'https://googleapis.com'),
+              Uri.parse(url),
               headers: {'Content-Type': 'application/json'},
               body: jsonEncode({
                 'contents': [
@@ -191,8 +207,7 @@ class MainScreenState extends State<MainScreen> {
               }),
             );
             if (res.statusCode == 200) {
-              String raw = jsonDecode(res.body)['candidates'][0]['content']
-                  ['parts'][0]['text'];
+              String raw = jsonDecode(res.body)['candidates'][0]['content']['parts'][0]['text'];
               raw = raw.replaceAll('```json', '').replaceAll('```', '').trim();
               final j = jsonDecode(raw);
               setState(() {
@@ -214,8 +229,9 @@ class MainScreenState extends State<MainScreen> {
   Future<void> openOrder(Map<String, dynamic> item, String side) async {
     if (mode == 'OANDA' && oandaId.isNotEmpty && oandaToken.isNotEmpty) {
       int units = (lot * 100000).toInt() * (side == 'AL' ? 1 : -1);
+      final url = 'https://oanda.com';
       final r = await http.post(
-        Uri.parse('https://oanda.com'),
+        Uri.parse(url),
         headers: {
           'Authorization': 'Bearer $oandaToken',
           'Content-Type': 'application/json'
@@ -228,13 +244,15 @@ class MainScreenState extends State<MainScreen> {
         addLog('🚀 OANDA EMİR AÇILDI: ${item['name']} $side');
       }
     } else if (mode == 'EXNESS' && exnessUrl.isNotEmpty) {
-      await http.post(Uri.parse('$exnessUrl/trade'),
-          headers: {'Content-Type': 'application/json'},
-          body: jsonEncode({
-            'symbol': item['m'],
-            'action': side == 'AL' ? 'BUY' : 'SELL',
-            'volume': lot
-          }));
+      await http.post(
+        Uri.parse('$exnessUrl/trade'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'symbol': item['m'],
+          'action': side == 'AL' ? 'BUY' : 'SELL',
+          'volume': lot
+        }),
+      );
       addLog('🚀 EXNESS EMİR AÇILDI: ${item['name']} $side');
     } else {
       addLog('✅ SANAL EMİR AÇILDI: ${item['name']} $side ($lot Lot)');
@@ -257,16 +275,20 @@ class MainScreenState extends State<MainScreen> {
         backgroundColor: Colors.transparent,
         appBar: AppBar(
           backgroundColor: Colors.black87,
-          title: const Text('GOLD AI FOREX',
-              style: TextStyle(
-                  color: Color(0xFFFFD700), fontWeight: FontWeight.bold)),
+          title: const Text(
+            'GOLD AI FOREX',
+            style: TextStyle(color: Color(0xFFFFD700), fontWeight: FontWeight.bold),
+          ),
           actions: [
             Padding(
               padding: const EdgeInsets.all(12),
-              child: Text(active ? '● AKTİF' : '● KAPALI',
-                  style: TextStyle(
-                      color: active ? Colors.greenAccent : Colors.redAccent,
-                      fontWeight: FontWeight.bold)),
+              child: Text(
+                active ? '● AKTİF' : '● KAPALI',
+                style: TextStyle(
+                  color: active ? Colors.greenAccent : Colors.redAccent,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             )
           ],
         ),
@@ -277,14 +299,12 @@ class MainScreenState extends State<MainScreen> {
           backgroundColor: Colors.black,
           type: BottomNavigationBarType.fixed,
           selectedItemColor: const Color(0xFFFFD700),
-          unselectedItemColor: const Color(0xFF8B7500),
-          items: const [
-            BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Kontrol'),
-            BottomNavigationBarItem(
-icon: Icon(Icons.candlestick_chart), label: 'Kurlar'),
+unselectedItemColor: const Color(0xFF8B7500),
+items: const [
+BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Kontrol'),
+BottomNavigationBarItem(icon: Icon(Icons.candlestick_chart), label: 'Kurlar'),
 BottomNavigationBarItem(icon: Icon(Icons.swap_vert), label: 'Emirler'),
-BottomNavigationBarItem(
-icon: Icon(Icons.settings), label: 'Broker & AI'),
+BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Broker & AI'),
 ],
 ),
 ),
@@ -296,26 +316,30 @@ margin: const EdgeInsets.only(bottom: 10),
 decoration: BoxDecoration(
 color: Colors.black.withOpacity(0.78),
 borderRadius: BorderRadius.circular(12),
-border: Border.all(color: const Color(0xFFFFD700), width: 1)),
-child: child);
-Widget homeView(double pnl) => ListView(padding: const EdgeInsets.all(16), children: [
-cardBox(Column(children: [
-Text('MOD: $mode',
-style: const TextStyle(color: Color(0xFFDAA520), fontSize: 12)),
-Text('USD ${(balance + pnl).toStringAsFixed(2)}',
-style: const TextStyle(
-color: Color(0xFFFFD700),
-fontSize: 28,
-fontWeight: FontWeight.bold)),
-Text('Açık K/Z: ${pnl.toStringAsFixed(2)} USD',
-style: TextStyle(
-color: pnl >= 0 ? Colors.greenAccent : Colors.redAccent)),
+border: Border.all(color: const Color(0xFFFFD700), width: 1),
+),
+child: child,
+);
+Widget homeView(double pnl) => ListView(
+padding: const EdgeInsets.all(16),
+children: [
+cardBox(Column(
+children: [
+Text('MOD: $mode', style: const TextStyle(color: Color(0xFFDAA520), fontSize: 12)),
+Text(
+'USD ${(balance + pnl).toStringAsFixed(2)}',
+style: const TextStyle(color: Color(0xFFFFD700), fontSize: 28, fontWeight: FontWeight.bold),
+),
+Text(
+'Açık K/Z: ${pnl.toStringAsFixed(2)} USD',
+style: TextStyle(color: pnl >= 0 ? Colors.greenAccent : Colors.redAccent),
+),
 const SizedBox(height: 12),
 ElevatedButton(
 style: ElevatedButton.styleFrom(
-backgroundColor:
-active ? Colors.red : const Color(0xFFFFD700),
-foregroundColor: active ? Colors.white : Colors.black),
+backgroundColor: active ? Colors.red : const Color(0xFFFFD700),
+foregroundColor: active ? Colors.white : Colors.black,
+),
 onPressed: () {
 setState(() => active = !active);
 if (active) {
@@ -327,26 +351,32 @@ addLog('⏹️ Bot durduruldu.');
 },
 child: Text(
 active ? 'BOTU DURDUR' : 'OTOMATİK AL-SATI BAŞLAT',
-style: const TextStyle(fontWeight: FontWeight.bold)),
+style: const TextStyle(fontWeight: FontWeight.bold),
+),
 )
-])),
+],
+)),
 cardBox(SizedBox(
 height: 250,
 child: ListView.builder(
 itemCount: logs.length,
 itemBuilder: (ctx, i) => Padding(
 padding: const EdgeInsets.symmetric(vertical: 4),
-child: Text(logs[i],
-style: const TextStyle(
-color: Color(0xFFFFD700), fontSize: 13)))))),
-]);
+child: Text(logs[i], style: const TextStyle(color: Color(0xFFFFD700), fontSize: 13)),
+),
+),
+)),
+],
+);
 Widget pairsView() => DefaultTabController(
 length: pairs.keys.length,
-child: Column(children: [
+child: Column(
+children: [
 TabBar(
 labelColor: const Color(0xFFFFD700),
 indicatorColor: const Color(0xFFFFD700),
-tabs: pairs.keys.map((k) => Tab(text: k)).toList()),
+tabs: pairs.keys.map((k) => Tab(text: k)).toList(),
+),
 Expanded(
 child: TabBarView(
 children: pairs.values
@@ -361,120 +391,134 @@ children: [
 Column(
 crossAxisAlignment: CrossAxisAlignment.start,
 children: [
-Text(it['name'].toString(),
+Text(
+it['name'].toString(),
 style: const TextStyle(
 color: Color(0xFFFFD700),
 fontSize: 16,
-fontWeight: FontWeight.bold)),
-Text('Kur: ${it['p']}',
-style: const TextStyle(
-color: Color(0xFFFFD700))),
-Text('AI: ${it['why']}',
-style: const TextStyle(
-color: Color(0xFFDAA520),
-fontSize: 12)),
-]),
-Column(children: [
-Text(it['sig'].toString(),
-style: const TextStyle(
-color: Color(0xFFFFD700),
-fontWeight: FontWeight.bold)),
+fontWeight: FontWeight.bold,
+),
+),
+Text('Kur: ${it['p']}', style: const TextStyle(color: Color(0xFFFFD700))),
+Text('AI: ${it['why']}', style: const TextStyle(color: Color(0xFFDAA520), fontSize: 12)),
+],
+),
+Column(
+children: [
+Text(
+it['sig'].toString(),
+style: const TextStyle(color: Color(0xFFFFD700), fontWeight: FontWeight.bold),
+),
 Switch(
 value: it['on'] as bool,
 activeColor: const Color(0xFFFFD700),
-onChanged: (v) =>
-setState(() => it['on'] = v))
-])
-]));
-}))
-.toList()))
-]));
+onChanged: (v) => setState(() => it['on'] = v),
+)
+],
+)
+],
+));
+},
+))
+.toList(),
+),
+)
+],
+),
+);
 Widget ordersView() => trades.isEmpty
-? const Center(
-child: Text('Açık pozisyon yok.',
-style: TextStyle(color: Color(0xFFFFD700))))
+? const Center(child: Text('Açık pozisyon yok.', style: TextStyle(color: Color(0xFFFFD700))))
 : ListView.builder(
 padding: const EdgeInsets.all(12),
 itemCount: trades.length,
 itemBuilder: (ctx, i) {
 final t = trades[i];
 return cardBox(ListTile(
-title: Text('${t['name']} (${t['type']})',
-style: const TextStyle(
-color: Color(0xFFFFD700), fontWeight: FontWeight.bold)),
+title: Text(
+'${t['name']} (${t['type']})',
+style: const TextStyle(color: Color(0xFFFFD700), fontWeight: FontWeight.bold),
+),
 subtitle: Text(
 'Giriş: ${t['entry']} | K/Z: ${(t['pnl'] as double).toStringAsFixed(2)} USD',
-style: TextStyle(
-color: (t['pnl'] as double) >= 0
-? Colors.greenAccent
-: Colors.redAccent)),
+style: TextStyle(color: (t['pnl'] as double) >= 0 ? Colors.greenAccent : Colors.redAccent),
+),
 trailing: ElevatedButton(
 style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
 onPressed: () => setState(() {
 balance += (t['pnl'] as double);
 trades.removeAt(i);
 }),
-child: const Text('KAPAT',
-style: TextStyle(color: Colors.white))),
+child: const Text('KAPAT', style: TextStyle(color: Colors.white)),
+),
 ));
-});
-Widget settingsView() => ListView(padding: const EdgeInsets.all(16), children: [
-cardBox(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-const Text('1. GEMINI AI ANAHTARI',
-style: TextStyle(
-color: Color(0xFFFFD700), fontWeight: FontWeight.bold)),
+},
+);
+Widget settingsView() => ListView(
+padding: const EdgeInsets.all(16),
+children: [
+cardBox(Column(
+crossAxisAlignment: CrossAxisAlignment.start,
+children: [
+const Text('1. GEMINI AI ANAHTARI', style: TextStyle(color: Color(0xFFFFD700), fontWeight: FontWeight.bold)),
 TextField(
 style: const TextStyle(color: Color(0xFFFFD700)),
 decoration: const InputDecoration(
 labelText: 'Gemini API Key',
-labelStyle: TextStyle(color: Color(0xFFDAA520))),
-onChanged: (v) => geminiKey = v.trim()),
+labelStyle: TextStyle(color: Color(0xFFDAA520)),
+),
+onChanged: (v) => geminiKey = v.trim(),
+),
 const SizedBox(height: 16),
-const Text('2. BROKER SEÇİMİ',
-style: TextStyle(
-color: Color(0xFFFFD700), fontWeight: FontWeight.bold)),
+const Text('2. BROKER SEÇİMİ', style: TextStyle(color: Color(0xFFFFD700), fontWeight: FontWeight.bold)),
 DropdownButton(
 value: mode,
 dropdownColor: Colors.black,
 style: const TextStyle(color: Color(0xFFFFD700)),
 items: const [
-DropdownMenuItem(
-value: 'SANAL', child: Text('Dahili Canlı Sanal Kasa')),
+DropdownMenuItem(value: 'SANAL', child: Text('Dahili Canlı Sanal Kasa')),
 DropdownMenuItem(value: 'OANDA', child: Text('OANDA Hesabım')),
-DropdownMenuItem(
-value: 'EXNESS', child: Text('Exness / MT5 Köprüsü')),
+DropdownMenuItem(value: 'EXNESS', child: Text('Exness / MT5 Köprüsü')),
 ],
-onChanged: (v) => setState(() => mode = v ?? 'SANAL')),
+onChanged: (v) => setState(() => mode = v ?? 'SANAL'),
+),
 if (mode == 'OANDA') ...[
 TextField(
 style: const TextStyle(color: Color(0xFFFFD700)),
 decoration: const InputDecoration(
 labelText: 'OANDA Account ID',
-labelStyle: TextStyle(color: Color(0xFFDAA520))),
-onChanged: (v) => oandaId = v.trim()),
+labelStyle: TextStyle(color: Color(0xFFDAA520)),
+),
+onChanged: (v) => oandaId = v.trim(),
+),
 TextField(
 style: const TextStyle(color: Color(0xFFFFD700)),
 decoration: const InputDecoration(
 labelText: 'OANDA Token',
-labelStyle: TextStyle(color: Color(0xFFDAA520))),
-onChanged: (v) => oandaToken = v.trim()),
+labelStyle: TextStyle(color: Color(0xFFDAA520)),
+),
+onChanged: (v) => oandaToken = v.trim(),
+),
 ],
 if (mode == 'EXNESS')
 TextField(
 style: const TextStyle(color: Color(0xFFFFD700)),
 decoration: const InputDecoration(
 labelText: 'Exness Köprü URL',
-labelStyle: TextStyle(color: Color(0xFFDAA520))),
-onChanged: (v) => exnessUrl = v.trim()),
+labelStyle: TextStyle(color: Color(0xFFDAA520)),
+),
+onChanged: (v) => exnessUrl = v.trim(),
+),
 const SizedBox(height: 12),
-Text('Lot Miktarı: ${lot.toStringAsFixed(2)}',
-style: const TextStyle(color: Color(0xFFFFD700))),
+Text('Lot Miktarı: ${lot.toStringAsFixed(2)}', style: const TextStyle(color: Color(0xFFFFD700))),
 Slider(
 value: lot,
 min: 0.01,
 max: 1.0,
 activeColor: const Color(0xFFFFD700),
-onChanged: (v) => setState(() => lot = v)),
-]))
-]);
+onChanged: (v) => setState(() => lot = v),
+),
+],
+))
+],
+);
 }
