@@ -1,19 +1,21 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 
 void main() {
-  runApp(const ExnessAIBotApp());
+  runApp(const GoldAIBotApp());
 }
 
-class ExnessAIBotApp extends StatelessWidget {
-  const ExnessAIBotApp({super.key});
+class GoldAIBotApp extends StatelessWidget {
+  const GoldAIBotApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'Exness Gold AI Bot',
+      title: 'Gold AI Forex Bot',
       theme: ThemeData.dark().copyWith(
         scaffoldBackgroundColor: const Color(0xFF0A0A0A),
         primaryColor: const Color(0xFFFFD700),
@@ -126,35 +128,46 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen> {
   int _selectedIndex = 0;
   bool isBotActive = false;
-  String exnessAccount = "Demo - 484110518";
-  String bridgeUrl = "";
+
+  // Broker Modu: 'SANAL', 'OANDA', 'EXNESS_BRIDGE'
+  String brokerMode = 'SANAL';
   String geminiApiKey = "";
-  double lotSize = 0.01;
-  double maxDailyLoss = 50.0;
+
+  // OANDA Bilgileri
+  String oandaAccountId = "";
+  String oandaToken = "";
+  bool isOandaLive = false;
+
+  // Exness / MT5 Köprü URL
+  String exnessBridgeUrl = "";
+  String exnessAccountNo = "";
+
+  double balance = 10000.00;
+  String currency = "USD";
+  double lotSize = 0.05;
 
   final Map<String, List<Map<String, dynamic>>> categorizedPairs = {
     'Majör': [
-      {'symbol': 'EUR/USD', 'price': 1.0845, 'rsi': 62, 'news': 'Nötr', 'signal': 'BEKLE', 'active': true},
-      {'symbol': 'GBP/USD', 'price': 1.2690, 'rsi': 28, 'news': 'Pozitif', 'signal': 'AL', 'active': true},
-      {'symbol': 'USD/JPY', 'price': 151.40, 'rsi': 74, 'news': 'Negatif', 'signal': 'SAT', 'active': true},
-      {'symbol': 'USD/CHF', 'price': 0.8812, 'rsi': 49, 'news': 'Nötr', 'signal': 'BEKLE', 'active': false},
+      {'yahoo': 'EURUSD=X', 'oanda': 'EUR_USD', 'mt5': 'EURUSD', 'label': 'EUR/USD', 'price': 0.0, 'prevPrice': 0.0, 'aiReason': 'Hazır', 'signal': 'BEKLE', 'active': true},
+      {'yahoo': 'GBPUSD=X', 'oanda': 'GBP_USD', 'mt5': 'GBPUSD', 'label': 'GBP/USD', 'price': 0.0, 'prevPrice': 0.0, 'aiReason': 'Hazır', 'signal': 'BEKLE', 'active': true},
+      {'yahoo': 'JPY=X', 'oanda': 'USD_JPY', 'mt5': 'USDJPY', 'label': 'USD/JPY', 'price': 0.0, 'prevPrice': 0.0, 'aiReason': 'Hazır', 'signal': 'BEKLE', 'active': true},
+      {'yahoo': 'CHF=X', 'oanda': 'USD_CHF', 'mt5': 'USDCHF', 'label': 'USD/CHF', 'price': 0.0, 'prevPrice': 0.0, 'aiReason': 'Hazır', 'signal': 'BEKLE', 'active': false},
     ],
     'Emtia & Altın': [
-      {'symbol': 'XAU/USD', 'price': 2645.50, 'rsi': 31, 'news': 'Güçlü Alım', 'signal': 'AL', 'active': true},
-      {'symbol': 'XAG/USD', 'price': 31.20, 'rsi': 55, 'news': 'Nötr', 'signal': 'BEKLE', 'active': true},
-      {'symbol': 'USOIL', 'price': 69.80, 'rsi': 71, 'news': 'Arz Fazlası', 'signal': 'SAT', 'active': false},
+      {'yahoo': 'GC=F', 'oanda': 'XAU_USD', 'mt5': 'XAUUSD', 'label': 'XAU/USD (Altın)', 'price': 0.0, 'prevPrice': 0.0, 'aiReason': 'Hazır', 'signal': 'BEKLE', 'active': true},
+      {'yahoo': 'SI=F', 'oanda': 'XAG_USD', 'mt5': 'XAGUSD', 'label': 'XAG/USD (Gümüş)', 'price': 0.0, 'prevPrice': 0.0, 'aiReason': 'Hazır', 'signal': 'BEKLE', 'active': false},
+      {'yahoo': 'CL=F', 'oanda': 'WTICO_USD', 'mt5': 'USOIL', 'label': 'USOIL (Petrol)', 'price': 0.0, 'prevPrice': 0.0, 'aiReason': 'Hazır', 'signal': 'BEKLE', 'active': false},
     ],
     'Minör & Egzotik': [
-      {'symbol': 'EUR/GBP', 'price': 0.8545, 'rsi': 45, 'news': 'Nötr', 'signal': 'BEKLE', 'active': false},
-      {'symbol': 'USD/TRY', 'price': 34.85, 'rsi': 68, 'news': 'Yatay', 'signal': 'BEKLE', 'active': false},
-      {'symbol': 'GBP/JPY', 'price': 192.10, 'rsi': 76, 'news': 'Volatil', 'signal': 'SAT', 'active': true},
+      {'yahoo': 'EURGBP=X', 'oanda': 'EUR_GBP', 'mt5': 'EURGBP', 'label': 'EUR/GBP', 'price': 0.0, 'prevPrice': 0.0, 'aiReason': 'Hazır', 'signal': 'BEKLE', 'active': false},
+      {'yahoo': 'TRY=X', 'oanda': 'USD_TRY', 'mt5': 'USDTRY', 'label': 'USD/TRY', 'price': 0.0, 'prevPrice': 0.0, 'aiReason': 'Hazır', 'signal': 'BEKLE', 'active': true},
+      {'yahoo': 'GBPJPY=X', 'oanda': 'GBP_JPY', 'mt5': 'GBPJPY', 'label': 'GBP/JPY', 'price': 0.0, 'prevPrice': 0.0, 'aiReason': 'Hazır', 'signal': 'BEKLE', 'active': true},
     ],
   };
 
-  List<Map<String, dynamic>> activeOrders = [];
+  List<Map<String, dynamic>> openTrades = [];
   List<String> aiLogs = [
-    "Sistem hazır. Teknik (RSI/MACD) + İnternet Haber Analizi aktif.",
-    "Exness köprü bağlantısı bekleniyor..."
+    "Sistem hazır. Ayarlardan Gemini API Key girip hemen başlatabilir veya Broker bağlayabilirsiniz."
   ];
 
   Timer? _marketTimer;
@@ -162,9 +175,12 @@ class _MainScreenState extends State<MainScreen> {
   @override
   void initState() {
     super.initState();
-    _marketTimer = Timer.periodic(const Duration(seconds: 4), (timer) {
-      if (!isBotActive) return;
-      _runDualAIAnalysis();
+    _fetchAllLivePrices();
+    _marketTimer = Timer.periodic(const Duration(seconds: 15), (timer) {
+      _fetchAllLivePrices();
+      if (isBotActive) {
+        _runAIAnalysisCycle();
+      }
     });
   }
 
@@ -174,135 +190,319 @@ class _MainScreenState extends State<MainScreen> {
     super.dispose();
   }
 
-  void _runDualAIAnalysis() {
-    final rnd = Random();
+  void _addLog(String msg) {
     setState(() {
-      categorizedPairs.forEach((category, pairs) {
-        for (var pair in pairs) {
-          double change = (rnd.nextDouble() - 0.5) * 0.002 * pair['price'];
-          pair['price'] = double.parse((pair['price'] + change).toStringAsFixed(4));
-          pair['rsi'] = (pair['rsi'] + rnd.nextInt(7) - 3).clamp(15, 85);
+      String time = "${DateTime.now().hour.toString().padLeft(2, '0')}:${DateTime.now().minute.toString().padLeft(2, '0')}";
+      aiLogs.insert(0, "[$time] $msg");
+    });
+  }
 
-          if (pair['active'] == true) {
-            if (pair['rsi'] < 32 && pair['news'] != 'Negatif') {
-              pair['signal'] = 'AL';
-              _executeAutoOrder(pair['symbol'], 'BUY', pair['price']);
-            } else if (pair['rsi'] > 72 && pair['news'] != 'Pozitif') {
-              pair['signal'] = 'SAT';
-              _executeAutoOrder(pair['symbol'], 'SELL', pair['price']);
-            } else {
-              pair['signal'] = 'BEKLE';
+  String get _oandaBaseUrl => isOandaLive
+      ? 'https://oanda.com'
+      : 'https://oanda.com';
+
+  Future<void> _syncBrokerAccount() async {
+    if (brokerMode == 'OANDA' && oandaAccountId.isNotEmpty && oandaToken.isNotEmpty) {
+      try {
+        final res = await http.get(
+          Uri.parse('$_oandaBaseUrl/v3/accounts/$oandaAccountId/summary'),
+          headers: {'Authorization': 'Bearer $oandaToken'},
+        );
+        if (res.statusCode == 200) {
+          final data = jsonDecode(res.body);
+          setState(() {
+            balance = double.tryParse(data['account']['balance'].toString()) ?? balance;
+            currency = data['account']['currency'] ?? 'USD';
+          });
+          _addLog("✅ OANDA hesabı senkronize edildi ($balance $currency).");
+        } else {
+          _addLog("⚠️ OANDA bağlantı hatası: ID veya Token kontrol edin.");
+        }
+      } catch (e) {
+        _addLog("⚠️ OANDA sunucusuna ulaşılamadı.");
+      }
+    } else if (brokerMode == 'EXNESS_BRIDGE' && exnessBridgeUrl.isNotEmpty) {
+      try {
+        final res = await http.get(Uri.parse('$exnessBridgeUrl/status'));
+        if (res.statusCode == 200) {
+          final data = jsonDecode(res.body);
+          setState(() {
+            balance = (data['balance'] as num?)?.toDouble() ?? balance;
+          });
+          _addLog("✅ Exness MT5 Köprüsü bağlandı ($balance USD).");
+        }
+      } catch (e) {
+        _addLog("⚠️ Exness köprü sunucusu yanıt vermiyor.");
+      }
+    }
+  }
+
+  Future<void> _fetchAllLivePrices() async {
+    for (var category in categorizedPairs.values) {
+      for (var item in category) {
+        try {
+          final symbol = item['yahoo'];
+          final url = Uri.parse('https://yahoo.com');
+          final res = await http.get(url);
+          if (res.statusCode == 200) {
+            final data = jsonDecode(res.body);
+            final meta = data['chart']['result'][0]['meta'];
+            double livePrice = (meta['regularMarketPrice'] as num).toDouble();
+            double prevClose = (meta['chartPreviousClose'] as num).toDouble();
+
+            setState(() {
+              item['price'] = livePrice;
+              item['prevPrice'] = prevClose;
+            });
+
+            for (var trade in openTrades) {
+              if (trade['label'] == item['label']) {
+                double diff = livePrice - trade['entry'];
+                if (trade['type'] == 'SAT') diff = -diff;
+                double multiplier = item['label'].contains('JPY') || item['label'].contains('TRY') ? 100 : 10000;
+                if (item['label'].contains('Altın') || item['label'].contains('Petrol')) multiplier = 100;
+                trade['pnl'] = diff * multiplier * trade['lot'];
+              }
             }
           }
+        } catch (_) {}
+      }
+    }
+  }
+
+  Future<void> _runAIAnalysisCycle() async {
+    if (geminiApiKey.isEmpty) {
+      _addLog("⚠️ Lütfen AI Ayar sekmesinden Gemini API Anahtarınızı girin!");
+      setState(() => isBotActive = false);
+      return;
+    }
+
+    for (var category in categorizedPairs.values) {
+      for (var item in category) {
+        if (item['active'] == true && item['price'] > 0) {
+          await _analyzeSinglePairWithGemini(item);
         }
-      });
-    });
+      }
+    }
   }
 
-  void _executeAutoOrder(String symbol, String type, double price) {
-    if (activeOrders.any((o) => o['symbol'] == symbol)) return;
-
-    setState(() {
-      activeOrders.insert(0, {
-        'symbol': symbol,
-        'type': type,
-        'entry': price,
-        'lot': lotSize,
-        'time': "${DateTime.now().hour}:${DateTime.now().minute.toString().padLeft(2, '0')}"
-      });
-      aiLogs.insert(0,
-          "🤖 AI EMİR: $symbol için $type emri Exness'e iletildi (Fiyat: $price | Teknik+Haber Onaylı)");
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final List<Widget> windows = [
-      _buildDashboardWindow(),
-      _buildPairsWindow(),
-      _buildOrdersWindow(),
-      _buildSettingsWindow(),
-    ];
-
-    return FloatingMoneyBackground(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          backgroundColor: Colors.black.withOpacity(0.8),
-          elevation: 0,
-          title: const Row(
-            children: [
-              Icon(Icons.auto_awesome, color: Color(0xFFFFD700)),
-              SizedBox(width: 8),
-              Text("EXNESS GOLD AI", style: TextStyle(color: Color(0xFFFFD700), letterSpacing: 1.5)),
-            ],
-          ),
-          actions: [
-            Chip(
-              backgroundColor: isBotActive ? Colors.green.withOpacity(0.2) : Colors.red.withOpacity(0.2),
-              label: Text(
-                isBotActive ? "BOT AKTİF" : "DURDURULDU",
-                style: TextStyle(
-                  color: isBotActive ? Colors.greenAccent : Colors.redAccent,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 12,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-          ],
-        ),
-        body: windows[_selectedIndex],
-        bottomNavigationBar: BottomNavigationBar(
-          currentIndex: _selectedIndex,
-          onTap: (index) => setState(() => _selectedIndex = index),
-          backgroundColor: Colors.black.withOpacity(0.9),
-          type: BottomNavigationBarType.fixed,
-          selectedItemColor: const Color(0xFFFFD700),
-          unselectedItemColor: const Color(0xFF8B7500),
-          items: const [
-            BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Kontrol & AI'),
-            BottomNavigationBarItem(icon: Icon(Icons.candlestick_chart), label: 'Pariteler'),
-            BottomNavigationBarItem(icon: Icon(Icons.swap_vert_circle), label: 'Emirler'),
-            BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Exness Ayar'),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDashboardWindow() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _goldCard(
-            child: Column(
-              children: [
-                Text("EXNESS HESAP: $exnessAccount", style: const TextStyle(fontSize: 13)),
-                const SizedBox(height: 8),
-                const Text("\$10,000.00",
-                    style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: Color(0xFFFFD700))),
-                const Text("Çift Motor: Teknik (RSI/MACD) + Canlı Haber Analizi",
-                    style: TextStyle(fontSize: 12, color: Color(0xFFDAA520))),
-                const SizedBox(height: 16),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: isBotActive ? Colors.red[900] : const Color(0xFFFFD700),
-                    foregroundColor: isBotActive ? Colors.white : Colors.black,
-                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                  ),
-onPressed: () {
+  Future<void> _analyzeSinglePairWithGemini(Map<String, dynamic> item) async {
+    try {
+String label = item['label'];
+double price = item['price'];
+double prev = item['prevPrice'];
+double changePct = prev > 0 ? ((price - prev) / prev) * 100 : 0.0;
+final prompt =
+"Sen profesyonel bir Forex yapay zeka uzmanısın. Parite: $label, Canlı Fiyat: $price, Günlük Değişim: %${changePct.toStringAsFixed(2)}. "
+"Hem güncel küresel ekonomik haberleri hem de teknik fiyat hareketini analiz et. "
+"Sadece şu JSON formatında cevap ver: {"karar": "AL" veya "SAT" veya "BEKLE", "neden": "maksimum 4 kelimelik Türkçe sebep"}";
+final url = Uri.parse('googleapis.com');
+final res = await http.post(
+url,
+headers: {'Content-Type': 'application/json'},
+body: jsonEncode({
+"contents": [
+{
+"parts": [
+{"text": prompt}
+]
+}
+]
+}),
+);
+if (res.statusCode == 200) {
+final body = jsonDecode(res.body);
+String text = body['candidates'][0]['content']['parts'][0]['text'];
+text = text.replaceAll('json', '').replaceAll('', '').trim();
+final parsed = jsonDecode(text);
+String karar = parsed['karar'] ?? 'BEKLE';
+String neden = parsed['neden'] ?? 'Piyasa izleniyor';
 setState(() {
-isBotActive = !isBotActive;
-aiLogs.insert(
-0, isBotActive ? "▶️ Yapay Zeka taraması başlatıldı." : "⏹️ Bot durduruldu.");
+item['signal'] = karar;
+item['aiReason'] = neden;
 });
+_addLog("🤖 $label ($price) -> $karar | $neden");
+if ((karar == 'AL' || karar == 'SAT') && !openTrades.any((t) => t['label'] == label)) {
+await _dispatchOrderToSelectedBroker(item, karar);
+}
+}
+} catch (e) {
+_addLog("⚠️ ${item['label']} AI analiz yanıtı bekleniyor...");
+}
+}
+Future _dispatchOrderToSelectedBroker(Map<String, dynamic> item, String karar) async {
+String label = item['label'];
+double price = item['price'];
+String orderId = DateTime.now().millisecondsSinceEpoch.toString();
+if (brokerMode == 'OANDA' && oandaAccountId.isNotEmpty && oandaToken.isNotEmpty) {
+int units = (lotSize * 100000).toInt();
+if (karar == 'SAT') units = -units;
+try {
+final res = await http.post(
+Uri.parse('$_oandaBaseUrl/v3/accounts/$oandaAccountId/orders'),
+headers: {
+'Authorization': 'Bearer $oandaToken',
+'Content-Type': 'application/json',
+},
+body: jsonEncode({
+"order": {
+"units": units.toString(),
+"instrument": item['oanda'],
+"timeInForce": "FOK",
+"type": "MARKET",
+"positionFill": "DEFAULT"
+}
+}),
+);
+if (res.statusCode == 201) {
+final data = jsonDecode(res.body);
+orderId = data['orderFillTransaction']?['id']?.toString() ?? orderId;
+_addLog("🚀 OANDA GERÇEK EMİR İLETİLDİ: $label $karar ($lotSize Lot)");
+} else {
+_addLog("❌ OANDA Emir Reddedildi (${res.statusCode})");
+return;
+}
+} catch (e) {
+_addLog("❌ OANDA Emir Bağlantı Hatası");
+return;
+}
+} else if (brokerMode == 'EXNESS_BRIDGE' && exnessBridgeUrl.isNotEmpty) {
+try {
+final res = await http.post(
+Uri.parse('$exnessBridgeUrl/trade'),
+headers: {'Content-Type': 'application/json'},
+body: jsonEncode({
+'symbol': item['mt5'],
+'action': karar == 'AL' ? 'BUY' : 'SELL',
+'volume': lotSize,
+}),
+);
+if (res.statusCode == 200) {
+_addLog("🚀 EXNESS MT5 EMİR İLETİLDİ: $label $karar ($lotSize Lot)");
+} else {
+_addLog("❌ Exness Köprü Hatası");
+return;
+}
+} catch (e) {
+_addLog("❌ Exness Sunucu Bağlantı Hatası");
+return;
+}
+} else {
+_addLog("✅ SANAL KASA EMİR AÇILDI: $label $karar ($lotSize Lot @ $price)");
+}
+setState(() {
+openTrades.insert(0, {
+'id': orderId,
+'label': label,
+'type': karar,
+'entry': price,
+'lot': lotSize,
+'pnl': 0.0,
+'broker': brokerMode,
+'time': "${DateTime.now().hour.toString().padLeft(2, '0')}:${DateTime.now().minute.toString().padLeft(2, '0')}"
+});
+});
+}
+@override
+Widget build(BuildContext context) {
+double totalFloatingPnL = openTrades.fold(0.0, (sum, t) => sum + (t['pnl'] as double));
+final List windows = [
+_buildDashboardWindow(totalFloatingPnL),
+_buildPairsWindow(),
+_buildOrdersWindow(),
+_buildSettingsWindow(),
+];
+return FloatingMoneyBackground(
+child: Scaffold(
+backgroundColor: Colors.transparent,
+appBar: AppBar(
+backgroundColor: Colors.black.withOpacity(0.85),
+elevation: 0,
+title: const Row(
+children: [
+Icon(Icons.auto_awesome, color: Color(0xFFFFD700)),
+SizedBox(width: 8),
+Text("GOLD AI FOREX", style: TextStyle(color: Color(0xFFFFD700), letterSpacing: 1.5)),
+],
+),
+actions: [
+Chip(
+backgroundColor: isBotActive ? Colors.green.withOpacity(0.2) : Colors.red.withOpacity(0.2),
+label: Text(
+isBotActive ? "BOT AKTİF" : "DURDURULDU",
+style: TextStyle(
+color: isBotActive ? Colors.greenAccent : Colors.redAccent,
+fontWeight: FontWeight.bold,
+fontSize: 12,
+),
+),
+),
+const SizedBox(width: 10),
+],
+),
+body: windows[_selectedIndex],
+bottomNavigationBar: BottomNavigationBar(
+currentIndex: _selectedIndex,
+onTap: (index) => setState(() => _selectedIndex = index),
+backgroundColor: Colors.black.withOpacity(0.9),
+type: BottomNavigationBarType.fixed,
+selectedItemColor: const Color(0xFFFFD700),
+unselectedItemColor: const Color(0xFF8B7500),
+items: const [
+BottomNavigationBarItem(icon: Icon(Icons.dashboard), label: 'Kontrol & AI'),
+BottomNavigationBarItem(icon: Icon(Icons.candlestick_chart), label: 'Canlı Kurlar'),
+BottomNavigationBarItem(icon: Icon(Icons.swap_vert_circle), label: 'Pozisyonlar'),
+BottomNavigationBarItem(icon: Icon(Icons.settings), label: 'Broker & AI'),
+],
+),
+),
+);
+}
+Widget _buildDashboardWindow(double floatingPnL) {
+String modeLabel = brokerMode == 'OANDA'
+? "OANDA (${isOandaLive ? 'GERÇEK' : 'DEMO'})"
+: brokerMode == 'EXNESS_BRIDGE'
+? "EXNESS MT5 KÖPRÜSÜ"
+: "DAHİLİ CANLI SANAL KASA";
+return SingleChildScrollView(
+padding: const EdgeInsets.all(16),
+child: Column(
+crossAxisAlignment: CrossAxisAlignment.stretch,
+children: [
+_goldCard(
+child: Column(
+children: [
+Text("MOD: $modeLabel",
+style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFFDAA520))),
+const SizedBox(height: 6),
+Text("$currency ${(balance + floatingPnL).toStringAsFixed(2)}",
+style: const TextStyle(fontSize: 30, fontWeight: FontWeight.bold, color: Color(0xFFFFD700))),
+Text(
+"Anlık Açık K/Z: ${floatingPnL >= 0 ? '+' : ''}${floatingPnL.toStringAsFixed(2)} $currency",
+style: TextStyle(
+fontSize: 13,
+fontWeight: FontWeight.bold,
+color: floatingPnL >= 0 ? Colors.greenAccent : Colors.redAccent),
+),
+const SizedBox(height: 16),
+ElevatedButton.icon(
+style: ElevatedButton.styleFrom(
+backgroundColor: isBotActive ? Colors.red[900] : const Color(0xFFFFD700),
+foregroundColor: isBotActive ? Colors.white : Colors.black,
+padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+),
+onPressed: () {
+setState(() => isBotActive = !isBotActive);
+if (isBotActive) {
+_addLog("▶️ Canlı piyasa ve Gemini AI taraması başlatıldı ($modeLabel)...");
+_runAIAnalysisCycle();
+} else {
+_addLog("⏹️ Otomatik al-sat durduruldu.");
+}
 },
 icon: Icon(isBotActive ? Icons.stop : Icons.play_arrow),
 label: Text(
-isBotActive ? "OTOMATİK AL-SATI DURDUR" : "OTOMATİK AL-SATI BAŞLAT",
+isBotActive ? "OTOMATİK AL-SATI DURDUR" : "CANLI AL-SATI BAŞLAT",
 style: const TextStyle(fontWeight: FontWeight.bold),
 ),
 ),
@@ -310,7 +510,7 @@ style: const TextStyle(fontWeight: FontWeight.bold),
 ),
 ),
 const SizedBox(height: 16),
-const Text("CANLI YAPAY ZEKA KARAR VE HABER AKIŞI",
+const Text("CANLI YAPAY ZEKA VE EMİR AKIŞI",
 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
 const SizedBox(height: 8),
 _goldCard(
@@ -320,7 +520,7 @@ child: ListView.builder(
 itemCount: aiLogs.length,
 itemBuilder: (context, index) => Padding(
 padding: const EdgeInsets.symmetric(vertical: 6),
-child: Text("• ${aiLogs[index]}", style: const TextStyle(fontSize: 13)),
+child: Text(aiLogs[index], style: const TextStyle(fontSize: 13)),
 ),
 ),
 ),
@@ -354,16 +554,18 @@ child: _goldCard(
 child: Row(
 mainAxisAlignment: MainAxisAlignment.spaceBetween,
 children: [
-Column(
+Expanded(
+child: Column(
 crossAxisAlignment: CrossAxisAlignment.start,
 children: [
-Text(item['symbol'],
-style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-Text("Fiyat: ${item['price']} | RSI: ${item['rsi']}",
-style: const TextStyle(fontSize: 12)),
-Text("Haber Durumu: ${item['news']}",
+Text(item['label'],
+style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+Text("Canlı Kur: ${item['price'] == 0.0 ? 'Yükleniyor...' : item['price']}",
+style: const TextStyle(fontSize: 13)),
+Text("AI Analiz: ${item['aiReason']}",
 style: const TextStyle(fontSize: 12, color: Color(0xFFDAA520))),
 ],
+),
 ),
 Column(
 children: [
@@ -397,26 +599,39 @@ onChanged: (val) => setState(() => item['active'] = val),
 );
 }
 Widget _buildOrdersWindow() {
-return activeOrders.isEmpty
-? const Center(child: Text("Henüz açık otomatik emir yok.", style: TextStyle(fontSize: 16)))
+return openTrades.isEmpty
+? const Center(child: Text("Henüz açık pozisyon yok.", style: TextStyle(fontSize: 16)))
 : ListView.builder(
 padding: const EdgeInsets.all(12),
-itemCount: activeOrders.length,
+itemCount: openTrades.length,
 itemBuilder: (context, index) {
-final order = activeOrders[index];
+final trade = openTrades[index];
+double pnl = trade['pnl'];
 return Padding(
 padding: const EdgeInsets.only(bottom: 10),
 child: _goldCard(
 child: ListTile(
-title: Text("${order['symbol']} - ${order['type']} (${order['lot']} Lot)",
+title: Text("${trade['label']} - ${trade['type']} (${trade['lot']} Lot)",
 style: const TextStyle(fontWeight: FontWeight.bold)),
-subtitle: Text("Giriş: ${order['entry']} | Saat: ${order['time']}"),
+subtitle: Text(
+"Giriş: ${trade['entry']} | K/Z: ${pnl >= 0 ? '+' : ''}${pnl.toStringAsFixed(2)} $currency",
+style: TextStyle(color: pnl >= 0 ? Colors.greenAccent : Colors.redAccent),
+),
 trailing: ElevatedButton(
-style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-onPressed: () {
+style: ElevatedButton.styleFrom(backgroundColor: Colors.red[900]),
+onPressed: () async {
+if (trade['broker'] == 'OANDA' && oandaToken.isNotEmpty) {
+try {
+await http.put(
+Uri.parse('$oandaBaseUrl/v3/accounts/$oandaAccountId/trades/${trade['id']}/close'),
+headers: {'Authorization': 'Bearer $oandaToken', 'Content-Type': 'application/json'},
+);
+} catch () {}
+}
 setState(() {
-aiLogs.insert(0, "🛑 ${order['symbol']} pozisyonu manuel kapatıldı.");
-activeOrders.removeAt(index);
+balance += pnl;
+_addLog("🛑 ${trade['label']} kapatıldı (Net: ${pnl.toStringAsFixed(2)} $currency)");
+openTrades.removeAt(index);
 });
 },
 child: const Text("KAPAT", style: TextStyle(color: Colors.white)),
@@ -434,19 +649,8 @@ child: _goldCard(
 child: Column(
 crossAxisAlignment: CrossAxisAlignment.start,
 children: [
-const Text("EXNESS MT5 KÖPRÜ & API AYARLARI",
-style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-const SizedBox(height: 12),
-TextField(
-style: const TextStyle(color: Color(0xFFFFD700)),
-decoration: const InputDecoration(
-labelText: "Ücretsiz Bulut Köprü URL",
-labelStyle: TextStyle(color: Color(0xFFDAA520)),
-enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Color(0xFFFFD700))),
-),
-onChanged: (v) => bridgeUrl = v,
-),
-const SizedBox(height: 12),
+const Text("1. YAPAY ZEKA (ZORUNLU)", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+const SizedBox(height: 10),
 TextField(
 style: const TextStyle(color: Color(0xFFFFD700)),
 decoration: const InputDecoration(
@@ -454,8 +658,75 @@ labelText: "Gemini AI API Anahtarı",
 labelStyle: TextStyle(color: Color(0xFFDAA520)),
 enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Color(0xFFFFD700))),
 ),
-onChanged: (v) => geminiApiKey = v,
+onChanged: (v) => geminiApiKey = v.trim(),
 ),
+const SizedBox(height: 18),
+const Text("2. HESAP VE BROKER SEÇİMİ", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+const SizedBox(height: 8),
+DropdownButtonFormField(
+value: brokerMode,
+dropdownColor: Colors.black,
+style: const TextStyle(color: Color(0xFFFFD700), fontWeight: FontWeight.bold),
+decoration: const InputDecoration(
+enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Color(0xFFFFD700))),
+),
+items: const [
+DropdownMenuItem(value: 'SANAL', child: Text("Dahili Canlı Sanal Kasa (Kayıtsız)")),
+DropdownMenuItem(value: 'OANDA', child: Text("OANDA Hesabıma Bağla (Demo/Gerçek)")),
+DropdownMenuItem(value: 'EXNESS_BRIDGE', child: Text("Exness / MT5 Hesabıma Bağla")),
+],
+onChanged: (val) => setState(() => brokerMode = val ?? 'SANAL'),
+),
+const SizedBox(height: 12),
+if (brokerMode == 'OANDA') ...[
+TextField(
+style: const TextStyle(color: Color(0xFFFFD700)),
+decoration: const InputDecoration(
+labelText: "OANDA Account ID (Örn: 101-004-...)",
+labelStyle: TextStyle(color: Color(0xFFDAA520)),
+enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Color(0xFFFFD700))),
+),
+onChanged: (v) => oandaAccountId = v.trim(),
+),
+const SizedBox(height: 10),
+TextField(
+style: const TextStyle(color: Color(0xFFFFD700)),
+decoration: const InputDecoration(
+labelText: "OANDA API Token",
+labelStyle: TextStyle(color: Color(0xFFDAA520)),
+enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Color(0xFFFFD700))),
+),
+onChanged: (v) => oandaToken = v.trim(),
+),
+SwitchListTile(
+title: const Text("Gerçek Hesap (Live) Modu", style: TextStyle(fontSize: 14)),
+subtitle: const Text("Kapalı = Demo (Practice), Açık = Gerçek Para", style: TextStyle(fontSize: 11)),
+value: isOandaLive,
+activeColor: Colors.redAccent,
+onChanged: (v) => setState(() => isOandaLive = v),
+),
+],
+if (brokerMode == 'EXNESS_BRIDGE') ...[
+TextField(
+style: const TextStyle(color: Color(0xFFFFD700)),
+decoration: const InputDecoration(
+labelText: "Exness MT5 Köprü URL (Render/VPS)",
+labelStyle: TextStyle(color: Color(0xFFDAA520)),
+enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Color(0xFFFFD700))),
+),
+onChanged: (v) => exnessBridgeUrl = v.trim(),
+),
+const SizedBox(height: 10),
+TextField(
+style: const TextStyle(color: Color(0xFFFFD700)),
+decoration: const InputDecoration(
+labelText: "Exness Hesap No (Bilgi Amaçlı)",
+labelStyle: TextStyle(color: Color(0xFFDAA520)),
+enabledBorder: OutlineInputBorder(borderSide: BorderSide(color: Color(0xFFFFD700))),
+),
+onChanged: (v) => exnessAccountNo = v.trim(),
+),
+],
 const SizedBox(height: 16),
 Text("İşlem Başına Lot Miktarı: ${lotSize.toStringAsFixed(2)}"),
 Slider(
@@ -466,15 +737,24 @@ divisions: 99,
 activeColor: const Color(0xFFFFD700),
 onChanged: (v) => setState(() => lotSize = v),
 ),
-Text("Günlük Maksimum Zarar Limiti: USD ${maxDailyLoss.toInt()}"),
-Slider(
-value: maxDailyLoss,
-min: 10,
-max: 500,
-divisions: 49,
-activeColor: const Color(0xFFFFD700),
-onChanged: (v) => setState(() => maxDailyLoss = v),
+const SizedBox(height: 10),
+Row(
+children: [
+Expanded(
+child: ElevatedButton(
+style: ElevatedButton.styleFrom(
+backgroundColor: const Color(0xFFFFD700),
+foregroundColor: Colors.black,
 ),
+onPressed: () {
+_fetchAllLivePrices();
+_syncBrokerAccount();
+},
+child: const Text("BAĞLANTI & KUR YENİLE", style: TextStyle(fontWeight: FontWeight.bold)),
+),
+),
+],
+)
 ],
 ),
 ),
