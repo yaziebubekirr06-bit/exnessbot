@@ -12,10 +12,7 @@ class GoldAIBotApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: const Color(0xFF0A0A0A),
-        primaryColor: const Color(0xFFFFD700),
-      ),
+      theme: ThemeData.dark().copyWith(scaffoldBackgroundColor: const Color(0xFF0A0A0A)),
       home: const MainScreen(),
     );
   }
@@ -36,7 +33,7 @@ class MoneyBgState extends State<MoneyBg> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    for (int i = 0; i < 20; i++) {
+    for (int i = 0; i < 18; i++) {
       pts.add([rnd.nextDouble(), rnd.nextDouble(), 0.002 + rnd.nextDouble() * 0.003, rnd.nextBool() ? '🪙' : '💵']);
     }
     ctrl = AnimationController(vsync: this, duration: const Duration(seconds: 10))
@@ -122,7 +119,7 @@ class MainScreenState extends State<MainScreen> {
     for (var list in pairs.values) {
       for (var item in list) {
         try {
-          final res = await http.get(Uri.https('https://yahoo.com', '/v8/finance/chart/${item['y']}'));
+          final res = await http.get(Uri.parse('https://yahoo.com{item['y']}'));
           if (res.statusCode == 200) {
             final p = (jsonDecode(res.body)['chart']['result'][0]['meta']['regularMarketPrice'] as num).toDouble();
             setState(() => item['p'] = p);
@@ -151,7 +148,7 @@ class MainScreenState extends State<MainScreen> {
           try {
             final prompt = 'Forex uzmanı olarak ${item['name']} (fiyat: ${item['p']}) için teknik ve haber analizi yap. Sadece JSON ver: {"karar":"AL" veya "SAT" veya "BEKLE","neden":"4 kelimelik özet"}';
             final res = await http.post(
-              Uri.https('https://googleapis.com', '/v1beta/models/gemini-2.5-flash:generateContent', {'key': geminiKey}),
+              Uri.parse('https://googleapis.com'),
               headers: {'Content-Type': 'application/json'},
               body: jsonEncode({'contents': [{'parts': [{'text': prompt}]}]}),
             );
@@ -175,7 +172,7 @@ class MainScreenState extends State<MainScreen> {
     if (mode == 'OANDA' && oandaId.isNotEmpty && oandaToken.isNotEmpty) {
       int units = (lot * 100000).toInt() * (side == 'AL' ? 1 : -1);
       final r = await http.post(
-        Uri.https('https://oanda.com', '/v3/accounts/$oandaId/orders'),
+        Uri.parse('https://oanda.com'),
         headers: {'Authorization': 'Bearer $oandaToken', 'Content-Type': 'application/json'},
         body: jsonEncode({'order': {'units': '$units', 'instrument': item['o'], 'type': 'MARKET'}}),
       );
@@ -244,6 +241,102 @@ class MainScreenState extends State<MainScreen> {
               style: const TextStyle(color: Color(0xFFFFD700), fontSize: 28, fontWeight: FontWeight.bold)),
           Text('Açık K/Z: ${pnl.toStringAsFixed(2)} USD',
               style: TextStyle(color: pnl >= 0 ? Colors.greenAccent : Colors.redAccent)),
+          const SizedBox(height: 12),
+          ElevatedButton(
+style: ElevatedButton.styleFrom(
+backgroundColor: active ? Colors.red : const Color(0xFFFFD700),
+foregroundColor: active ? Colors.white : Colors.black),
+onPressed: () {
+setState(() => active = !active);
+if (active) { addLog('▶️ AI taraması başlatıldı.'); runAI(); } else { addLog('⏹️ Bot durduruldu.'); }
+},
+child: Text(active ? 'BOTU DURDUR' : 'OTOMATİK AL-SATI BAŞLAT', style: const TextStyle(fontWeight: FontWeight.bold)),
+)
+])),
+cardBox(SizedBox(
+height: 250,
+child: ListView.builder(
+itemCount: logs.length,
+itemBuilder: (ctx, i) => Padding(
+padding: const EdgeInsets.symmetric(vertical: 4),
+child: Text(logs[i], style: const TextStyle(color: Color(0xFFFFD700), fontSize: 13)))))),
+]);
+Widget pairsView() => DefaultTabController(
+length: pairs.keys.length,
+child: Column(children: [
+TabBar(
+labelColor: const Color(0xFFFFD700),
+indicatorColor: const Color(0xFFFFD700),
+tabs: pairs.keys.map((k) => Tab(text: k.toString())).toList()),
+Expanded(
+child: TabBarView(
+children: pairs.values
+.map((list) => ListView.builder(
+padding: const EdgeInsets.all(12),
+itemCount: list.length,
+itemBuilder: (ctx, i) {
+final it = list[i];
+return cardBox(Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+Text(it['name'], style: const TextStyle(color: Color(0xFFFFD700), fontSize: 16, fontWeight: FontWeight.bold)),
+Text('Kur: ${it['p']}', style: const TextStyle(color: Color(0xFFFFD700))),
+Text('AI: ${it['why']}', style: const TextStyle(color: Color(0xFFDAA520), fontSize: 12)),
+]),
+Column(children: [
+Text(it['sig'], style: const TextStyle(color: Color(0xFFFFD700), fontWeight: FontWeight.bold)),
+Switch(
+value: it['on'],
+activeColor: const Color(0xFFFFD700),
+onChanged: (v) => setState(() => it['on'] = v))
+])
+]));
+}))
+.toList()))
+]));
+Widget ordersView() => trades.isEmpty
+? const Center(child: Text('Açık pozisyon yok.', style: TextStyle(color: Color(0xFFFFD700))))
+: ListView.builder(
+padding: const EdgeInsets.all(12),
+itemCount: trades.length,
+itemBuilder: (ctx, i) {
+final t = trades[i];
+return cardBox(ListTile(
+title: Text('${t['name']} (${t['type']})', style: const TextStyle(color: Color(0xFFFFD700), fontWeight: FontWeight.bold)),
+subtitle: Text('Giriş: ${t['entry']} | K/Z: ${t['pnl'].toStringAsFixed(2)} USD',
+style: TextStyle(color: t['pnl'] >= 0 ? Colors.greenAccent : Colors.redAccent)),
+trailing: ElevatedButton(
+style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+onPressed: () => setState(() { balance += t['pnl']; trades.removeAt(i); }),
+child: const Text('KAPAT', style: TextStyle(color: Colors.white))),
+));
+});
+Widget settingsView() => ListView(padding: const EdgeInsets.all(16), children: [
+cardBox(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+const Text('1. GEMINI AI ANAHTARI', style: TextStyle(color: Color(0xFFFFD700), fontWeight: FontWeight.bold)),
+TextField(
+style: const TextStyle(color: Color(0xFFFFD700)),
+decoration: const InputDecoration(labelText: 'Gemini API Key', labelStyle: TextStyle(color: Color(0xFFDAA520))),
+onChanged: (v) => geminiKey = v.trim()),
+const SizedBox(height: 16),
+const Text('2. BROKER SEÇİMİ', style: TextStyle(color: Color(0xFFFFD700), fontWeight: FontWeight.bold)),
+DropdownButton(
+value: mode,
+dropdownColor: Colors.black,
+style: const TextStyle(color: Color(0xFFFFD700)),
+items: const [
+DropdownMenuItem(value: 'SANAL', child: Text('Dahili Canlı Sanal Kasa')),
+DropdownMenuItem(value: 'OANDA', child: Text('OANDA Hesabım')),
+DropdownMenuItem(value: 'EXNESS', child: Text('Exness / MT5 Köprüsü')),
+],
+onChanged: (v) => setState(() => mode = v.toString())),
+if (mode == 'OANDA') ...[
+TextField(
+style: const TextStyle(color: Color(0xFFFFD700)),
+decoration: const InputDecoration(labelText: 'OANDA Account ID', labelStyle: TextStyle(color: Color(0xFFDAA520))),
+onChanged: (v) => oandaId = v.trim()),
+TextField(
+style: const TextStyle(color: Color(0xFFFFD700)),
+decoration: const InputDecoration(labelText: 'OANDA Token', labelStyle: TextStyle(color: Color(0xFFDAA520))),
 onChanged: (v) => oandaToken = v.trim()),
 ],
 if (mode == 'EXNESS')
