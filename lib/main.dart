@@ -129,16 +129,11 @@ class _MainScreenState extends State<MainScreen> {
   int _selectedIndex = 0;
   bool isBotActive = false;
 
-  // Broker Modu: 'SANAL', 'OANDA', 'EXNESS_BRIDGE'
   String brokerMode = 'SANAL';
   String geminiApiKey = "";
-
-  // OANDA Bilgileri
   String oandaAccountId = "";
   String oandaToken = "";
   bool isOandaLive = false;
-
-  // Exness / MT5 Köprü URL
   String exnessBridgeUrl = "";
   String exnessAccountNo = "";
 
@@ -197,17 +192,13 @@ class _MainScreenState extends State<MainScreen> {
     });
   }
 
-  String get _oandaBaseUrl => isOandaLive
-      ? 'https://oanda.com'
-      : 'https://oanda.com';
+  String get _oandaHost => isOandaLive ? 'https://oanda.com' : 'https://oanda.com';
 
   Future<void> _syncBrokerAccount() async {
     if (brokerMode == 'OANDA' && oandaAccountId.isNotEmpty && oandaToken.isNotEmpty) {
       try {
-        final res = await http.get(
-          Uri.parse('$_oandaBaseUrl/v3/accounts/$oandaAccountId/summary'),
-          headers: {'Authorization': 'Bearer $oandaToken'},
-        );
+        final uri = Uri.https(_oandaHost, '/v3/accounts/$oandaAccountId/summary');
+        final res = await http.get(uri, headers: {'Authorization': 'Bearer $oandaToken'});
         if (res.statusCode == 200) {
           final data = jsonDecode(res.body);
           setState(() {
@@ -242,8 +233,8 @@ class _MainScreenState extends State<MainScreen> {
       for (var item in category) {
         try {
           final symbol = item['yahoo'];
-          final url = Uri.parse('https://yahoo.com');
-          final res = await http.get(url);
+          final uri = Uri.https('https://yahoo.com', '/v8/finance/chart/$symbol', {'interval': '1m', 'range': '1d'});
+          final res = await http.get(uri);
           if (res.statusCode == 200) {
             final data = jsonDecode(res.body);
             final meta = data['chart']['result'][0]['meta'];
@@ -272,7 +263,7 @@ class _MainScreenState extends State<MainScreen> {
 
   Future<void> _runAIAnalysisCycle() async {
     if (geminiApiKey.isEmpty) {
-      _addLog("⚠️ Lütfen AI Ayar sekmesinden Gemini API Anahtarınızı girin!");
+      _addLog("⚠️ Lütfen Broker & AI sekmesinden Gemini API Anahtarınızı girin!");
       setState(() => isBotActive = false);
       return;
     }
@@ -288,17 +279,17 @@ class _MainScreenState extends State<MainScreen> {
 
   Future<void> _analyzeSinglePairWithGemini(Map<String, dynamic> item) async {
     try {
-String label = item['label'];
-double price = item['price'];
-double prev = item['prevPrice'];
+      String label = item['label'];
+      double price = item['price'];
+      double prev = item['prevPrice'];
 double changePct = prev > 0 ? ((price - prev) / prev) * 100 : 0.0;
 final prompt =
 "Sen profesyonel bir Forex yapay zeka uzmanısın. Parite: $label, Canlı Fiyat: $price, Günlük Değişim: %${changePct.toStringAsFixed(2)}. "
 "Hem güncel küresel ekonomik haberleri hem de teknik fiyat hareketini analiz et. "
 "Sadece şu JSON formatında cevap ver: {"karar": "AL" veya "SAT" veya "BEKLE", "neden": "maksimum 4 kelimelik Türkçe sebep"}";
-final url = Uri.parse('googleapis.com');
+final uri = Uri.https('googleapis.com', '/v1beta/models/gemini-2.5-flash:generateContent', {'key': geminiApiKey});
 final res = await http.post(
-url,
+uri,
 headers: {'Content-Type': 'application/json'},
 body: jsonEncode({
 "contents": [
@@ -338,8 +329,9 @@ if (brokerMode == 'OANDA' && oandaAccountId.isNotEmpty && oandaToken.isNotEmpty)
 int units = (lotSize * 100000).toInt();
 if (karar == 'SAT') units = -units;
 try {
+final uri = Uri.https(_oandaHost, '/v3/accounts/$oandaAccountId/orders');
 final res = await http.post(
-Uri.parse('$_oandaBaseUrl/v3/accounts/$oandaAccountId/orders'),
+uri,
 headers: {
 'Authorization': 'Bearer $oandaToken',
 'Content-Type': 'application/json',
@@ -622,10 +614,8 @@ style: ElevatedButton.styleFrom(backgroundColor: Colors.red[900]),
 onPressed: () async {
 if (trade['broker'] == 'OANDA' && oandaToken.isNotEmpty) {
 try {
-await http.put(
-Uri.parse('$oandaBaseUrl/v3/accounts/$oandaAccountId/trades/${trade['id']}/close'),
-headers: {'Authorization': 'Bearer $oandaToken', 'Content-Type': 'application/json'},
-);
+final uri = Uri.https(oandaHost, '/v3/accounts/$oandaAccountId/trades/${trade['id']}/close');
+await http.put(uri, headers: {'Authorization': 'Bearer $oandaToken', 'Content-Type': 'application/json'});
 } catch () {}
 }
 setState(() {
